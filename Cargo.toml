@@ -19,6 +19,7 @@ chrono = "0.4.45"
 gpui = { version = "0.2.2", features = ["runtime_shaders"] }
 image = { version = "0.25.10", default-features = false, features = ["avif", "bmp", "dds", "exr", "ff", "gif", "hdr", "ico", "jpeg", "png", "pnm", "qoi", "rayon", "tga", "tiff", "webp"] }
 kamadak-exif = "0.6"
+libc = "0.2"
 lru = "0.18.2"
 md5 = "0.8"
 notify = "8.2"

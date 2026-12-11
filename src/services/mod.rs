@@ -26,8 +26,8 @@ pub use file_engine::{DirectorySnapshot, FileEngine, OpenWithApplication};
 pub use file_inspector::FileInspector;
 pub(crate) use file_operations::validate_file_name;
 pub use file_operations::{
-    ConflictPolicy, FileOperationEngine, TransferControl, TransferMode, TransferProgress,
-    is_transfer_cancelled,
+    ConflictPolicy, DestinationConflict, FileOperationEngine, TransferControl, TransferMode,
+    TransferProgress, completed_before_transfer_error, is_transfer_cancelled,
 };
 pub use file_watcher::FileWatcher;
 pub use quick_look::{PreviewKind, QuickLookService};

@@ -2886,7 +2886,7 @@ impl WorkspaceView {
                             .text_size(theme::font(9.0))
                             .text_color(theme::text_tertiary())
                             .child(format!(
-                                "重命名会保留现有项目；覆盖会先备份现有项目，失败时自动恢复。此选择将应用到本次 {} 个项目。",
+                                "重命名会保留同名项目。覆盖仅适用于本次确认的冲突。此选择将应用到本次 {} 个项目。",
                                 conflict.item_count
                             )),
                     )

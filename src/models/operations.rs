@@ -1,8 +1,8 @@
 use super::{Model, MultiPaneModel};
 use crate::services::{
-    ConflictPolicy, FileOperationEngine, TransferControl, TransferMode, TransferProgress,
-    clear_file_clipboard, file_clipboard_change_count, is_transfer_cancelled, read_file_clipboard,
-    write_file_clipboard,
+    ConflictPolicy, DestinationConflict, FileOperationEngine, TransferControl, TransferMode,
+    TransferProgress, clear_file_clipboard, completed_before_transfer_error,
+    file_clipboard_change_count, is_transfer_cancelled, read_file_clipboard, write_file_clipboard,
 };
 use gpui::{Context, EventEmitter};
 use serde::{Deserialize, Serialize};
@@ -83,7 +83,7 @@ struct PendingTransfer {
     sources: Vec<PathBuf>,
     destination: PathBuf,
     mode: TransferMode,
-    conflicts: Vec<PathBuf>,
+    conflicts: Vec<DestinationConflict>,
 }
 
 #[derive(Clone, Debug)]
@@ -331,7 +331,7 @@ impl FileOperationController {
     pub fn pending_transfer_conflict(&self) -> Option<TransferConflict> {
         let pending = self.pending_transfer.as_ref()?;
         Some(TransferConflict {
-            first_path: pending.conflicts.first()?.clone(),
+            first_path: pending.conflicts.first()?.path.clone(),
             conflict_count: pending.conflicts.len(),
             item_count: pending.sources.len(),
             mode: pending.mode,
@@ -346,7 +346,11 @@ impl FileOperationController {
             pending.sources,
             pending.destination,
             pending.mode,
-            ConflictPolicy::from_overwrite(overwrite),
+            if overwrite {
+                ConflictPolicy::Overwrite(pending.conflicts)
+            } else {
+                ConflictPolicy::AutoRename
+            },
             cx,
         );
     }
@@ -683,11 +687,17 @@ impl FileOperationController {
                             transfer.cancelling = false;
                         }
                         if cancelled {
-                            controller.set_notice("已停止文件传输", false, cx);
-                            controller.refresh_all_panes(cx);
+                            let completed = completed_before_transfer_error(&error);
+                            let notice = if completed == 0 {
+                                "已停止文件传输".to_string()
+                            } else {
+                                format!("已停止文件传输，已完成 {completed} 个项目")
+                            };
+                            controller.set_notice(notice, false, cx);
                         } else {
-                            controller.set_notice(error.to_string(), true, cx);
+                            controller.set_notice(format!("{error:#}"), true, cx);
                         }
+                        controller.refresh_all_panes(cx);
                     }
                 }
                 cx.emit(FileOperationEvent::Changed);

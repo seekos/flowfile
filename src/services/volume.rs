@@ -23,6 +23,11 @@ impl VolumeInfo {
         self.filesystem.eq_ignore_ascii_case("smbfs")
     }
 
+    pub fn is_fat(&self) -> bool {
+        self.filesystem.eq_ignore_ascii_case("msdos")
+            || self.filesystem.eq_ignore_ascii_case("MS-DOS FAT32")
+    }
+
     pub fn status_label(&self) -> Option<&'static str> {
         if self.is_smb() {
             Some("SMB · 网络共享")

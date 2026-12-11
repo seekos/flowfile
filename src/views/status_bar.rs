@@ -132,6 +132,7 @@ impl Render for StatusBar {
                     .when_some(notice, |status, notice| {
                         status.child(
                             div()
+                                .id("file-operation-notice")
                                 .max_w(px(240.0))
                                 .truncate()
                                 .text_color(if notice_is_error {
@@ -139,6 +140,7 @@ impl Render for StatusBar {
                                 } else {
                                     theme::file_green()
                                 })
+                                .tooltip(delayed_tooltip(notice.clone()))
                                 .child(notice),
                         )
                     })

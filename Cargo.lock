@@ -1746,6 +1746,7 @@ dependencies = [
  "grid",
  "image",
  "kamadak-exif",
+ "libc",
  "lru",
  "md5",
  "notify",
