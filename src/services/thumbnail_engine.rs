@@ -1,4 +1,4 @@
-use super::quick_look::QuickLookService;
+use super::{application_icon::load_application_icon, quick_look::QuickLookService};
 use crate::models::{FileItem, FileKind};
 use anyhow::{Context as _, Result, bail};
 use gpui::{Context, EventEmitter, RenderImage};
@@ -109,13 +109,17 @@ impl ThumbnailEngine {
     }
 
     pub fn key_for(item: &FileItem) -> Option<ThumbnailKey> {
-        (!item.is_dir
-            && item.size > 0
-            && matches!(
-                item.kind,
-                FileKind::Image | FileKind::Audio | FileKind::Video | FileKind::Model
-            ))
-        .then(|| ThumbnailKey::for_item(item))
+        match item.kind {
+            FileKind::Application if cfg!(target_os = "macos") => {
+                Some(ThumbnailKey::for_item(item))
+            }
+            FileKind::Image | FileKind::Audio | FileKind::Video | FileKind::Model
+                if !item.is_dir && item.size > 0 =>
+            {
+                Some(ThumbnailKey::for_item(item))
+            }
+            _ => None,
+        }
     }
 
     /// Records the exact viewport set for one pane and cancels work that is no
@@ -177,6 +181,7 @@ impl ThumbnailEngine {
         }
 
         let source = item.path.clone();
+        let is_application = item.kind == FileKind::Application;
         let cache_path = self.cache_dir.join(format!("{}.png", key.0));
         let work_root = self.cache_dir.clone();
         let cancelled = Arc::new(AtomicBool::new(false));
@@ -189,7 +194,16 @@ impl ThumbnailEngine {
 
         let (sender, receiver) = async_channel::bounded(1);
         self.pool.spawn(move || {
-            let result = generate_thumbnail(&source, &cache_path, &work_root, &key, &cancelled);
+            let result = if cancelled.load(Ordering::Acquire) {
+                Ok(None)
+            } else if is_application {
+                // Let macOS resolve the icon again when the in-memory entry is evicted.
+                load_application_icon(&source, 192)
+                    .map(Some)
+                    .with_context(|| format!("无法绘制应用图标 {}", source.display()))
+            } else {
+                generate_thumbnail(&source, &cache_path, &work_root, &key, &cancelled)
+            };
             let _ = sender.send_blocking((key, result));
         });
 
@@ -204,7 +218,7 @@ impl ThumbnailEngine {
                         engine.insert(key.clone(), image);
                         engine.is_globally_visible(&key).then_some(key)
                     }
-                    Ok(None) => None,
+                    Ok(None) => engine.is_globally_visible(&key).then_some(key),
                     Err(error) => {
                         eprintln!("FlowFile: 缩略图生成失败：{error:#}");
                         engine.failed.insert(key);
@@ -454,17 +468,23 @@ mod tests {
     }
 
     #[test]
-    fn program_icons_are_not_replaced_by_generated_thumbnails() {
-        let mut application = item(1);
-        application.is_dir = true;
-        application.extension = Some("app".to_string());
-        application.kind = FileKind::Application;
-        let mut executable = item(1);
-        executable.extension = None;
-        executable.kind = FileKind::Executable;
+    fn macos_application_bundles_receive_icon_keys_even_with_zero_size() {
+        let mut file = item(1);
+        file.path = PathBuf::from("/Applications/FlowFile.app");
+        file.is_dir = true;
+        file.size = 0;
+        file.kind = FileKind::Application;
+        assert_eq!(
+            ThumbnailEngine::key_for(&file).is_some(),
+            cfg!(target_os = "macos")
+        );
 
-        assert!(ThumbnailEngine::key_for(&application).is_none());
-        assert!(ThumbnailEngine::key_for(&executable).is_none());
+        file.is_dir = false;
+        file.size = 10;
+        for kind in [FileKind::Executable, FileKind::Script] {
+            file.kind = kind;
+            assert!(ThumbnailEngine::key_for(&file).is_none());
+        }
     }
 
     #[test]

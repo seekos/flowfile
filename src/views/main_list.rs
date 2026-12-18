@@ -614,7 +614,7 @@ impl MainListView {
 
     fn file_visual(item: &FileItem, thumbnail: Option<Arc<RenderImage>>, edge: f32) -> AnyElement {
         let visual = if matches!(item.kind, FileKind::Application | FileKind::Script) {
-            Self::program_icon(item.kind, edge)
+            Self::program_icon(item.kind, thumbnail, edge)
         } else if let Some(thumbnail) = thumbnail {
             let visual_edge = if edge < 64.0 { 28.0 } else { edge };
             div()
@@ -696,12 +696,22 @@ impl MainListView {
             .into_any_element()
     }
 
-    fn program_icon(kind: FileKind, edge: f32) -> AnyElement {
+    fn program_icon(
+        kind: FileKind,
+        native_icon: Option<Arc<RenderImage>>,
+        edge: f32,
+    ) -> AnyElement {
         let is_large = edge >= 64.0;
 
         match kind {
             FileKind::Application => {
                 let icon_edge = if is_large { 74.0 } else { 30.0 };
+                if let Some(icon) = native_icon {
+                    return img(icon)
+                        .size(px(icon_edge))
+                        .object_fit(ObjectFit::Contain)
+                        .into_any_element();
+                }
                 let inset = if is_large { 9.0 } else { 3.0 };
                 div()
                     .flex()

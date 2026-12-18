@@ -1,18 +1,22 @@
 use crate::{
     actions::{NewFolder, NewTextFile, ToggleQuickLook},
     models::{Favorites, FileOperationController, Model, MultiPaneModel, Pane},
-    services::{FileEngine, OpenWithApplication, SystemTerminal, TransferMode},
+    services::{
+        FileEngine, OpenWithApplication, SystemTerminal, TransferMode, load_application_icon,
+    },
     theme,
 };
 use gpui::{
     AnyElement, Context, Edges, Entity, FontWeight, IntoElement, MouseButton, Pixels, Point,
-    Render, Size, Window, anchored, deferred, div, point, prelude::*, px,
+    Render, RenderImage, Size, Window, anchored, deferred, div, img, point, prelude::*, px,
 };
+use std::sync::Arc;
 
 const CONTEXT_MENU_WIDTH: Pixels = px(288.0);
 const OPEN_WITH_SUBMENU_WIDTH: Pixels = px(272.0);
 const SUBMENU_GAP: Pixels = px(6.0);
 const WINDOW_MARGIN: Pixels = px(8.0);
+const OPEN_WITH_APPLICATION_LIMIT: usize = 16;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum ContextMenuTarget {
@@ -30,12 +34,18 @@ struct ContextMenuState {
 #[derive(Clone)]
 struct OpenWithMenuState {
     path: std::path::PathBuf,
-    applications: Vec<OpenWithApplication>,
+    applications: Vec<OpenWithMenuItem>,
     text_opening_supported: bool,
     loading: bool,
     expanded: bool,
     error: Option<String>,
     generation: usize,
+}
+
+#[derive(Clone)]
+struct OpenWithMenuItem {
+    application: OpenWithApplication,
+    icon: Option<Arc<RenderImage>>,
 }
 
 #[derive(Clone, Copy)]
@@ -182,7 +192,22 @@ impl ContextMenuView {
         });
         let engine = self.engine.clone();
         cx.spawn(async move |this, cx| {
-            let result = engine.applications_for_path(path).await;
+            let result = match engine.applications_for_path(path).await {
+                Ok(applications) => Ok(cx
+                    .background_executor()
+                    .spawn(async move {
+                        applications
+                            .into_iter()
+                            .take(OPEN_WITH_APPLICATION_LIMIT)
+                            .map(|application| OpenWithMenuItem {
+                                icon: load_application_icon(&application.path, 48),
+                                application,
+                            })
+                            .collect()
+                    })
+                    .await),
+                Err(error) => Err(error),
+            };
             let _ = this.update(cx, |menu, cx| {
                 let Some(open_with) = menu.open_with.as_mut() else {
                     return;
@@ -550,11 +575,28 @@ impl ContextMenuView {
             open_with
                 .applications
                 .into_iter()
-                .take(16)
                 .enumerate()
-                .map(|(index, application)| {
+                .map(|(index, OpenWithMenuItem { application, icon })| {
                     let badge = application.name.chars().next().unwrap_or('A').to_string();
                     let label = application.name.clone();
+                    let icon = if let Some(icon) = icon {
+                        img(icon).size_full().into_any_element()
+                    } else {
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .size_full()
+                            .rounded_sm()
+                            .border_1()
+                            .border_color(theme::border())
+                            .bg(theme::surface_subtle())
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(theme::font(9.0))
+                            .text_color(theme::accent())
+                            .child(badge)
+                            .into_any_element()
+                    };
                     div()
                         .id(("open-with-application", index))
                         .flex()
@@ -569,22 +611,7 @@ impl ContextMenuView {
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.open_with_application(application.clone(), cx);
                         }))
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .size(px(24.0))
-                                .mr_2()
-                                .rounded_sm()
-                                .border_1()
-                                .border_color(theme::border())
-                                .bg(theme::surface_subtle())
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_size(theme::font(9.0))
-                                .text_color(theme::accent())
-                                .child(badge),
-                        )
+                        .child(div().size(px(24.0)).flex_none().mr_2().child(icon))
                         .child(div().min_w_0().flex_1().truncate().child(label))
                         .into_any_element()
                 })

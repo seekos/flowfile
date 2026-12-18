@@ -1,3 +1,4 @@
+mod application_icon;
 #[cfg(target_os = "macos")]
 mod external_drag;
 mod file_clipboard;
@@ -16,6 +17,7 @@ mod thumbnail_engine;
 mod update_checker;
 mod volume;
 
+pub(crate) use application_icon::load_application_icon;
 #[cfg(target_os = "macos")]
 pub use external_drag::{begin_external_file_drag, end_external_file_drag};
 pub use file_clipboard::{
